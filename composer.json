@@ -1,0 +1,14 @@
+{
+  "name": "eugene-erg/string-parser",
+  "description": "String parser",
+  "type": "library",
+  "license": "MIT",
+  "autoload": {
+    "psr-4": {
+      "EugeneErg\\StringParser\\": "src/"
+    }
+  },
+  "require": {
+    "php": "^8.2"
+  }
+}
