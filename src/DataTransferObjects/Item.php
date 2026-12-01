@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace EugeneErg\StringParser\DataTransferObjects;
 
@@ -14,9 +14,9 @@ final readonly class Item
         public string $endPattern,
         public bool $includeStart = false,
         public bool $includeEnd = true,
-        public ?bool $save = true,//null - as and to parent
-        public ?string $exception = null,
-        public ?string $exclude = '\\s',
+        public bool|null $save = true,// null - as and to parent
+        public string|null $exception = null,
+        public string|null $exclude = '\\s',
         public array $children = [],
     ) {
     }
