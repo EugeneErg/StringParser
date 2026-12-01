@@ -1,6 +1,6 @@
 {
   "name": "eugene-erg/string-parser",
-  "description": "String parser",
+  "description": "Splits a string into a tree of nested regions described by start and end regular expressions",
   "type": "library",
   "license": "MIT",
   "autoload": {
@@ -8,7 +8,46 @@
       "EugeneErg\\StringParser\\": "src/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\": "tests/"
+    }
+  },
+  "minimum-stability": "stable",
   "require": {
     "php": "^8.2"
-  }
+  },
+  "require-dev": {
+    "laravel/pint": "^1.32",
+    "phpstan/extension-installer": "^1.4",
+    "phpstan/phpstan": "^2.2",
+    "phpstan/phpstan-deprecation-rules": "^2.0",
+    "phpstan/phpstan-phpunit": "^2.1",
+    "phpstan/phpstan-strict-rules": "^2.1",
+    "phpunit/phpunit": "^12.5"
+  },
+  "config": {
+    "allow-plugins": {
+      "phpstan/extension-installer": true
+    },
+    "sort-packages": true
+  },
+  "scripts": {
+    "lint": "pint --test",
+    "fix": "pint",
+    "analyse": "phpstan analyse --memory-limit=1G",
+    "test": "phpunit",
+    "coverage": "XDEBUG_MODE=coverage phpunit --coverage-text --coverage-filter src",
+    "check": [
+      "@lint",
+      "@analyse",
+      "@test"
+    ]
+  },
+  "keywords": [
+    "parser",
+    "tokenizer",
+    "grammar",
+    "regex"
+  ]
 }

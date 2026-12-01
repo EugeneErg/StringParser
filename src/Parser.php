@@ -1,109 +1,119 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace EugeneErg\StringParser;
 
 use EugeneErg\StringParser\DataTransferObjects\Result;
 use EugeneErg\StringParser\DataTransferObjects\Root;
 use EugeneErg\StringParser\DataTransferObjects\Value;
-use LogicException;
+use EugeneErg\StringParser\Exceptions\ParseException;
 
+use function count;
+
+use const PREG_SPLIT_NO_EMPTY;
+
+/**
+ * Splits a string into a tree of named regions described by a grammar (Root and Item):
+ * each region starts and ends at a regular expression and may contain other regions.
+ *
+ * The subject is read character by character (UTF-8). At every character the children of
+ * the current region are tried first, then its end pattern. Errors are ParseException
+ * (a LogicException) with the line and column where the problem is.
+ */
 readonly class Parser
 {
+    /**
+     * @throws ParseException a start or end pattern is not found, or a forbidden sequence is
+     */
     public function parse(Root $root, string $subject): Result
     {
         $chars = preg_split('{}us', $subject, -1, PREG_SPLIT_NO_EMPTY);
-        $charSubject = '';
 
-        if ($root->startPattern !== null) {
-            foreach ($chars as $pos => $char) {
-                $charSubject .= $char;
-
-                if (preg_match('{(?<startPattern>' . $root->startPattern . ')\\z}us', $charSubject, $matches)) {
-                    $offset = $pos - ($root->includeStart ? $this->getLength($matches['startPattern']) : 0);
-
-                    return $this->parseChars($chars, $root, $offset);
-                }
-            }
-
-            throw new LogicException('Start pattern: ' . $root->startPattern . ' not found.');
+        if ($chars === false) {
+            throw new ParseException('The subject is not valid UTF-8.', 1, 1, 0);
         }
 
-        return $this->parseChars($chars, $root);
+        if ($root->startPattern === null) {
+            return $this->parseChars($chars, $root);
+        }
+
+        $charSubject = '';
+
+        foreach ($chars as $pos => $char) {
+            $charSubject .= $char;
+
+            if (preg_match('{(?<startPattern>' . $root->startPattern . ')\\z}us', $charSubject, $matches) === 1) {
+                // the region starts after its start pattern, or at it when the start is included
+                $offset = $pos + 1 - ($root->includeStart ? $this->getLength($matches['startPattern']) : 0);
+
+                return $this->parseChars($chars, $root, $offset);
+            }
+        }
+
+        throw ParseException::at('Start pattern: ' . $root->startPattern . ' not found.', $chars, count($chars));
     }
 
     /**
-     * @param string[] $chars
+     * @param list<string> $chars
      */
     private function parseChars(array $chars, Root $root, int &$offset = 0): Result
     {
-        //var_dump('-> ' . $root->name. ': "' . implode('', array_slice($chars, $offset, 20)) . '"');
         $subject = '';
         $children = [];
         $oldOffset = $offset;
+        $opened = $offset;
 
-        for (; $offset < count($chars); $offset++) {
+        for (; $offset < count($chars); ++$offset) {
             $subject .= $chars[$offset];
 
             foreach ($root->children as $name => $item) {
-                if (preg_match('{\\A(?<value>.*)(?<startPattern>' . $item->startPattern . ')(?<includeValue>.*)\\z}us', $subject, $matches)) {
-                    if ($item->includeStart) {
-                        $value = $this->createValue($root->save, $root->exclude, $matches['value'], $root->exception, $root->name);
-
-                        if ($value !== null) {
-                            $children[] = $value;
-                        }
-
-                        $offset = $oldOffset + $this->getLength($matches['value']);
-                        $child = $this->parseChars($chars, $item->toRoot($name, $root->save), $offset);
-                        $subject = '';
-                        $oldOffset = $offset;
-                    } else {
-                        $value = $this->createValue($root->save, $root->exclude, $matches['value'], $root->exception, $root->name);
-
-                        if ($value !== null) {
-                            $children[] = $value;
-                        }
-
-                        $offset = $oldOffset + $this->getLength($matches['value']) + $this->getLength($matches['startPattern']);
-                        $child = $this->parseChars($chars, $item->toRoot($name, $root->save), $offset);
-                        $subject = '';
-                        $oldOffset = $offset;
-                    }
-
-                    if ($root->save) {
-                        if ($item->save === null) {
-                            foreach ($child->children as $childChild) {
-                                $children[] = $childChild;
-                            }
-                        } else {
-                            $children[] = $child;
-                        }
-                    }
-
-                    $offset--;
-                    //var_dump('<- ' . $root->name . ': "' . implode('', array_slice($chars, $offset + 1, 20)) . '"');
-
-                    continue(2);
+                if (preg_match('{\\A(?<value>.*)(?<startPattern>' . $item->startPattern . ')(?<includeValue>.*)\\z}us', $subject, $matches) !== 1) {
+                    continue;
                 }
+
+                $value = $this->createValue($root->save, $root->exclude, $matches['value'], $root->exception, $root->name, $chars, $oldOffset);
+
+                if ($value !== null) {
+                    $children[] = $value;
+                }
+
+                $offset = $oldOffset + $this->getLength($matches['value']) + ($item->includeStart ? 0 : $this->getLength($matches['startPattern']));
+                $child = $this->parseChars($chars, $item->toRoot($name, $root->save), $offset);
+                $subject = '';
+                $oldOffset = $offset;
+
+                if ($root->save) {
+                    if ($item->save === null) {
+                        foreach ($child->children as $childChild) {
+                            $children[] = $childChild;
+                        }
+                    } else {
+                        $children[] = $child;
+                    }
+                }
+
+                --$offset;
+
+                continue 2;
             }
 
-            if ($root->endPattern !== null && preg_match('{(?<value>.*)(?<endPattern>' . $root->endPattern . ')(?<excludeValue>.*)\\z}us', $subject, $matches)) {
-                $value = $this->createValue($root->save, $root->exclude, $matches['value'], $root->exception, $root->name);
+            if ($root->endPattern !== null && preg_match('{(?<value>.*)(?<endPattern>' . $root->endPattern . ')(?<excludeValue>.*)\\z}us', $subject, $matches) === 1) {
+                $value = $this->createValue($root->save, $root->exclude, $matches['value'], $root->exception, $root->name, $chars, $oldOffset);
 
                 if ($value !== null) {
                     $children[] = $value;
                 }
 
                 if ($root->includeEnd) {
-                    $value = $this->createValue(true, $root->exclude, $matches['endPattern'], $root->exception, $root->name);
+                    $end = $oldOffset + $this->getLength($matches['value']);
+                    $value = $this->createValue(true, $root->exclude, $matches['endPattern'], $root->exception, $root->name, $chars, $end);
 
                     if ($value !== null) {
                         $children[] = $value;
                     }
 
-                    $offset = $oldOffset + $this->getLength($matches['value']) + $this->getLength($matches['endPattern']);
+                    $offset = $end + $this->getLength($matches['endPattern']);
                 } else {
                     $offset = $oldOffset + $this->getLength($matches['value']);
                 }
@@ -113,7 +123,7 @@ readonly class Parser
         }
 
         if ($root->endPattern === null) {
-            $value = $this->createValue(true, $root->exclude, $subject, $root->exception, $root->name);
+            $value = $this->createValue(true, $root->exclude, $subject, $root->exception, $root->name, $chars, $oldOffset);
 
             if ($value !== null) {
                 $children[] = $value;
@@ -122,7 +132,7 @@ readonly class Parser
             return new Result($root->name, $children);
         }
 
-        throw new LogicException('End pattern: ' . $root->endPattern . ' not found.');
+        throw ParseException::at('End pattern: ' . $root->endPattern . ' not found for "' . $root->name . '" opened', $chars, $opened);
     }
 
     private function getLength(string $subject): int
@@ -130,7 +140,11 @@ readonly class Parser
         return (int) preg_match_all('{.}us', $subject);
     }
 
-    private function createValue(bool $save, ?string $exclude, string $value, ?string $exception, string $name): ?Value
+    /**
+     * @param list<string> $chars
+     * @param int $offset where the value starts in $chars, for the position of an error
+     */
+    private function createValue(bool $save, string|null $exclude, string $value, string|null $exception, string $name, array $chars, int $offset): Value|null
     {
         if (!$save || $value === '') {
             return null;
@@ -138,10 +152,10 @@ readonly class Parser
 
         $value = $exclude === null
             ? $value
-            : preg_replace('{' . $exclude . '}us', '', $value);
+            : (string) preg_replace('{' . $exclude . '}us', '', $value);
 
-        if ($value !== '' && $exception !== null && preg_match('{(?<exception>' . $exception . ')}us', $value, $match)) {
-            throw new LogicException('A forbidden sequence was found: "' . $match['exception'] . '"');
+        if ($value !== '' && $exception !== null && preg_match('{(?<exception>' . $exception . ')}us', $value, $match) === 1) {
+            throw ParseException::at('A forbidden sequence was found: "' . $match['exception'] . '" in "' . $name . '"', $chars, $offset);
         }
 
         return $value === '' ? null : new Value($name, $value);
