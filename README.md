@@ -2,7 +2,7 @@
 
 Splits a string into a tree of named regions described by a small grammar: each region starts and ends at a
 regular expression and may contain other regions. It is the tokenizer of
-[eugene-erg/icu-message-format-parser](https://github.com/EugeneErg/ICUMessageFormatParser).
+[eugene-erg/icu-message-format-parser](https://github.com/EugeneErg/icu-message-format-parser).
 
 ```bash
 composer require eugene-erg/string-parser
