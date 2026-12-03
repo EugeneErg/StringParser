@@ -1,8 +1,14 @@
 # string-parser
 
 Splits a string into a tree of named regions described by a small grammar: each region starts and ends at a
-regular expression and may contain other regions. It is the tokenizer of
-[eugene-erg/icu-message-format-parser](https://github.com/EugeneErg/icu-message-format-parser).
+regular expression and may contain other regions.
+
+> [!WARNING]
+> **Superseded by [eugene-erg/peg-parser](https://github.com/EugeneErg/peg-parser).** This package gets no new
+> features. The ecosystem no longer uses it: since 3.0
+> [eugene-erg/icu-message-format-parser](https://github.com/EugeneErg/icu-message-format-parser) parses with
+> peg-parser, and so does the PO formatter. A region becomes a `Peg::node()` between its start and end
+> patterns; unlike this package, peg-parser also says where and why a string does not match.
 
 ```bash
 composer require eugene-erg/string-parser
